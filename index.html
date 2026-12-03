@@ -1430,7 +1430,12 @@ const BWDAY = (() => {
   async function sync() {
     clearTimeout(timer);
     const p = tracked(), d = read(); if (!p || !d || !d.answers) return;
-    const base = { date: d.date, sid: d.sid, student: displayName(p), answers: d.answers, correct: d.correct, minutes: Math.max(1, Math.round(d.ms / 60000)), first_at: d.first, last_at: d.last, by_area: d.by_area };
+    // minutes = the same active practice time the student sees (mtg_hist_v1, 2026-12-03), per area as a 3rd number in by_area: [right, answers, seconds]
+    let hd = {}; try { const h = JSON.parse(localStorage.getItem('mtg_hist_v1:' + sidOf(p)) || 'null'); hd = (h && h.days && h.days[d.date]) || {}; } catch {}
+    const AREAS = ['synapse', 'intervals', 'chords', 'progressions', 'scales', 'voice', 'tuner', 'pitch'], by = {};
+    let ms = 0;
+    for (const id of AREAS) { const t = Math.max(0, Math.round(((hd[id] && hd[id].ms) || 0) / 1000)), x = d.by_area[id]; ms += t * 1000; if (x || t) by[id] = [x ? x[0] : 0, x ? x[1] : 0, t]; }
+    const base = { date: d.date, sid: d.sid, student: displayName(p), answers: d.answers, correct: d.correct, minutes: Math.min(1440, Math.max(1, Math.round((ms || d.ms) / 60000))), first_at: d.first, last_at: d.last, by_area: by };
     try {
       const { fs, db } = await fb();
       await wait(Promise.all(classesOf(p).filter(c => c.owner).map(c => fs.setDoc(fs.doc(db, 'brainwaves_progress', `${c.code}_${d.date}_${d.sid}`), { class_code: c.code, owner: c.owner, ...base, updated_at: fs.serverTimestamp() }))));
