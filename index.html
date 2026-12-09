@@ -296,7 +296,7 @@ h2{margin:4px 0 8px;font-size:24px;font-weight:800}
 .mcard{width:min(440px,100%);background:#0d1530;border:1px solid var(--line);border-radius:22px;padding:22px;display:grid;gap:12px}
 .mcard label{display:grid;gap:6px;font-weight:600;font-size:14px}
 .mcard input[type=text]{padding:12px;border-radius:12px;border:1px solid var(--line);background:#070b16;color:var(--ink);font:inherit;font-size:16px}
-.wrow{display:grid;grid-template-columns:1fr 110px;gap:10px}
+.wrow{display:grid;grid-template-columns:1fr 110px;gap:10px}.wrow>label{min-width:0}.wrow input{width:100%;min-width:0;box-sizing:border-box}/* 2026-12-09: the Last initial box stayed 215px wide and stuck out of the card */
 .icon-pick .ip-l{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);font-weight:700}
 .ip-g{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-top:8px}
 .ip-g button{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:#0a1022;font-size:18px;padding:0}
