@@ -711,7 +711,7 @@ h2{margin:4px 0 8px;font-size:24px;font-weight:800}
 <div id="tip" class="tip" hidden></div>
 
 <header class="top">
-  <div class="mtg-home"><a href="https://drkeyzzz.github.io/" title="Music Theory Academy home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg>Music Theory Academy</a><a href="https://drkeyzzz.github.io/report/" title="See your report and ✏️ edit your avatar: what you're doing well, what to practice next, and the Locker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>My Report<span class="mtg-amp"> &amp; Avatar</span></a></div>
+  <div class="mtg-home"><a href="https://drkeyzzz.github.io/" title="Music Theory Academy home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg>Music Theory Academy</a><a href="https://drkeyzzz.github.io/report/" title="See your report and ✏️ edit your avatar: what you're doing well, what to practice next, and the Locker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span class="mtg-rl">My Report<span class="mtg-amp"> &amp; Avatar</span></span></a></div>
   <span class="sp"></span>
   <button type="button" class="who-pill" id="who-btn">👤 Sign in</button>
 </header>
@@ -1690,10 +1690,7 @@ const Web = (() => {
     return bd < [.27, .24, .21, .28, .24, .2, .22, .16][best] ? best : -1;   // how far each area reaches (the last two are the parietal lobe and the planum temporale)
   }
   // a very light, see-through "skin" over the whole brain: a soft body, a faint rim of light and a few folds (built once, drawn scaled)
-  const SK = { x0: -0.76, y0: -0.58, w: 1.52, h: 1.42, px: 380 }; let skinImg = null, skinFail = false;
-  // the skin never changes, so it is saved as brain-skin.png (what buildSkin makes) and loaded instead: building it froze the opening zoom
-  // (about 160 ms on a Mac, much longer on a Chromebook). buildSkin is only the fallback if the picture can't load.
-  { const pic = new Image(); pic.onload = () => { skinImg = pic; }; pic.onerror = () => { skinFail = true; }; pic.src = 'brain-skin.png'; }
+  const SK = { x0: -0.76, y0: -0.58, w: 1.52, h: 1.42, px: 380 }; let skinImg = null;
   function buildSkin() {
     const w = Math.round(SK.w * SK.px), h = Math.round(SK.h * SK.px), N = w * h, m = new Float32Array(N);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[j * w + i] = inBrain(SK.x0 + (i + .5) / SK.px, SK.y0 + (j + .5) / SK.px) ? 1 : 0;
@@ -1823,8 +1820,8 @@ const Web = (() => {
     });
     cx.shadowBlur = 0;
     drawSignals(t, P, alpha, zoom);
-    if (!skinImg && skinFail) buildSkin();
-    if (skinImg) { const S2 = sz * zoom; cx.globalAlpha = alpha * sm(.35, 1, e); cx.save(); cx.translate(ccx + (-SK.x0 - fx) * S2, 0); cx.scale(-1, 1); cx.drawImage(skinImg, 0, ccy + (SK.y0 - fy) * S2, SK.w * S2, SK.h * S2); cx.restore(); cx.globalAlpha = alpha; }
+    if (!skinImg) buildSkin();
+    { const S2 = sz * zoom; cx.globalAlpha = alpha * sm(.35, 1, e); cx.save(); cx.translate(ccx + (-SK.x0 - fx) * S2, 0); cx.scale(-1, 1); cx.drawImage(skinImg, 0, ccy + (SK.y0 - fy) * S2, SK.w * S2, SK.h * S2); cx.restore(); cx.globalAlpha = alpha; }
     // floor labels when the whole brain is showing
     const la = sm(.82, 1, e);
     if (la > 0) {
@@ -2840,10 +2837,7 @@ function initApp() {
   drawHome(); pullProg();
   const dyk = () => setTimeout(() => typeof DYK !== 'undefined' && DYK.maybe(), 500);   // the "Did you know?" card, once per page open
   if (reduceMotion) { Web.setU(1); show('home'); into(); dyk(); return; }
-  show(null); Web.setU(0, 0);
-  // the opening zoom waits until the rest of the page (avatar, time box, feedback, sign-in) has loaded, then two frames, so nothing competes with it
-  let zoomed = false; const zoom = () => !zoomed && (zoomed = true) && requestAnimationFrame(() => requestAnimationFrame(() => Web.go('macro', { dur: 2.4 }).then(() => { if (S.mode === 'home') { show('home'); into(); dyk(); } })));
-  if (document.readyState === 'complete') zoom(); else { addEventListener('load', zoom, { once: true }); setTimeout(zoom, 1500); }   // never wait on a slow school network   // the opening shot: zoom out from the neurons to the whole brain
+  show(null); Web.setU(0, 0); Web.go('macro', { dur: 2.4 }).then(() => { if (S.mode === 'home') { show('home'); into(); dyk(); } });   // the opening shot: zoom out from the neurons to the whole brain
 }
 function afterWho() { updateWho(); progCache = null; drawHome(); pullProg(); }
 /* the Brainwaves intro sound (bleeps, low strings on a fifth, the voice-over): plays every time the page opens (his call: "they love it").
