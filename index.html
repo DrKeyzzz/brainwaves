@@ -6512,10 +6512,13 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
        the game was opened; the home page's cache (mtg_assign_v2 / v1:<sid>) when that read fails.
      - A game that defines window.MTGAsgHook(info) and returns true shows its own end screen (Tidal Tones stops the boats); otherwise this card.
      - Only the first N count: at the goal of an 'answers' task it saves assign_results/<code>_<aid>_<task>_<sid> once (create only: right of N).
-       Network trouble: kept in localStorage mtg_asg_snap_v1:<sid> and sent on the next page. Nothing is sent on localhost unless ?asg=1. -->
+       Network trouble: kept in localStorage mtg_asg_snap_v1:<sid> and sent on the next page. Nothing is sent on localhost unless ?asg=1.
+     2026-12-22: "Any game" tasks count in every game (all games' minutes/answers, like the home page), and a 'minutes' task also saves its
+     snapshot (unit 'minutes': answers and right made while earning the minutes), so play after the goal never changes the score. -->
 <style>
   #mtg-asg-done { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 16px; background: rgba(4, 8, 18, .72); backdrop-filter: blur(3px); font: 16px/1.4 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
   #mtg-asg-done .card { max-width: 420px; width: 100%; text-align: center; background: #101a33; color: #f2f5ff; border: 2px solid #2fbf71; border-radius: 20px; padding: 26px 22px 20px; box-shadow: 0 0 0 6px rgba(47, 191, 113, .15), 0 20px 60px rgba(0, 0, 0, .5); animation: mtgAsgPop .45s cubic-bezier(.2, 1.5, .4, 1) both; }
+  #mtg-asg-done .card { aspect-ratio: auto; height: auto; min-height: 0; max-height: none; }   /* a game's own .card (Earshot's playing cards are 5:7) must not shape this one */
   #mtg-asg-done .big { font-size: 46px; line-height: 1; }
   #mtg-asg-done h2 { margin: 10px 0 6px; font-size: 24px; }
   #mtg-asg-done p { margin: 0 0 18px; color: #c7d2ee; }
@@ -6535,8 +6538,15 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
   var FS = 'https://firestore.googleapis.com/v1/projects/rhythm-trainer-fc313/databases/(default)/documents/', FKEY = 'AIzaSyDU9vbCWJ4yWuD8bAX984DmQF4dvo13BHs';
   var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]asg=1\b/.test(location.search);
   var TEST = /[?&]test=/.test(location.search);
-  function gameDay(day) {
-    if (GAME !== 'brainwaves') return day[GAME];
+  // "Any game" tasks (2026-12-22, David: the CP2026 classwork "20 minutes in any game" never popped up): every game the home page counts
+  var ANY = ['rooftop', 'tidal', 'rhythm', 'scale', 'earshot', 'brainwaves', 'listen'];
+  function gameDay(day, gid) {
+    gid = gid || GAME;
+    if (gid === 'any') {
+      var s = null; ANY.forEach(function (id) { var x = gameDay(day, id); if (!x) return; s = s || { answers: 0, correct: 0, ms: 0, skills: {} }; s.answers += x.answers || 0; s.correct += x.correct || 0; s.ms += x.ms || 0; });
+      return s;
+    }
+    if (gid !== 'brainwaves') return day[gid];
     var b = null;
     Object.keys(BW).forEach(function (id) {
       var x = day[id]; if (!x) return; b = b || { answers: 0, correct: 0, ms: 0, skills: {}, areaMs: {} };
@@ -6568,7 +6578,7 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
     var n = 0, sk = skills(t);
     Object.keys(days).forEach(function (d) {
       if (d < a.start || d > a.end) return;
-      var g = gameDay(days[d]); if (!g) return;
+      var g = gameDay(days[d], t.game === 'any' ? 'any' : GAME); if (!g) return;
       if (t.unit === 'minutes') {   // Brainwaves: a task with area skills counts only those areas' time (2026-12-03)
         if (!j) return;
         var A = GAME === 'brainwaves' && g.areaMs ? sk.map(function (k) { return k.split(' · ')[0]; }).filter(function (k, i, l) { return k in g.areaMs || Object.keys(BW).some(function (id) { return BW[id] === k; }) ? l.indexOf(k) === i : false; }) : [];
@@ -6634,9 +6644,12 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
     list.forEach(function (a) {
       if (!a || !Array.isArray(a.tasks) || a.start > d || a.end < d) return;
       a.tasks.forEach(function (t, i) {
-        if (!t || t.game !== GAME || !(Number(t.goal) > 0)) return;
-        var n = count(days, a, t), r = count(days, a, t, 0), b = base(sid, a, i, t, n, r);
-        out.push({ key: sid + '|' + code + '|' + aidOf(a) + '|' + i + '|' + t.goal, t: t, a: a, i: i, code: code, sid: sid, p: p, n: Math.max(0, n - b[0]), right: Math.max(0, r - b[1]) });
+        if (!t || (t.game !== GAME && t.game !== 'any') || !(Number(t.goal) > 0)) return;
+        var n = count(days, a, t), r = count(days, a, t, 0), b = base(sid, a, i, t, n, r), ans = 0, ab = [0, 0];
+        if (t.unit === 'minutes') {   // a minutes task also tracks answers / right from the same starting point (key '<aid>:<task>:a')
+          var ta = { game: t.game, skill: t.skill, skills: t.skills, unit: 'answers' }; ans = count(days, a, ta); r = count(days, a, ta, 0); ab = base(sid, a, i + ':a', ta, ans, r); }
+        out.push({ key: sid + '|' + code + '|' + aidOf(a) + '|' + i + '|' + t.goal, t: t, a: a, i: i, code: code, sid: sid, p: p, n: Math.max(0, n - b[0]),
+          ans: Math.max(0, ans - ab[0]), right: Math.max(0, r - (t.unit === 'minutes' ? ab[1] : b[1])) });
       });
     });
     // an approved redo (My Report, mtg_redo_v1): the ended assignment runs again for this student until the new due date
@@ -6645,7 +6658,7 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
       var R = rd[g]; if (!R || R.status !== 'yes' || !R.due || R.due < d || R.code !== code || !R.a || !Array.isArray(R.a.tasks)) return;
       var a = { start: R.a.start, end: R.due, tasks: R.a.tasks };
       a.tasks.forEach(function (t, i) {
-        if (!t || t.game !== GAME || !(Number(t.goal) > 0)) return;
+        if (!t || (t.game !== GAME && t.game !== 'any') || !(Number(t.goal) > 0)) return;
         out.push({ key: sid + '|' + R.code + '|redo|' + g + '|' + i, t: t, a: a, i: i, code: code, sid: sid, p: p, redo: 1, n: count(days, a, t), right: count(days, a, t, 0) });
       });
     });
@@ -6668,11 +6681,12 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
     } catch (e) {}
   }
   function snapshot(x) {
-    if (x.redo || x.t.unit !== 'answers') return;
+    if (x.redo || (x.t.unit !== 'answers' && x.t.unit !== 'minutes')) return;
+    var mins = x.t.unit === 'minutes';   // minutes (2026-12-22): the answers and right answers made while earning those minutes
     var aid = aidOf(x.a); if (!/^[A-Za-z0-9_-]{1,64}$/.test(aid)) return;
     var nm = (String(x.p.first).charAt(0).toUpperCase() + String(x.p.first).slice(1) + ' ' + String(x.p.init).toUpperCase()).slice(0, 24);
-    var s = { id: x.code + '_' + aid + '_' + x.i + '_' + x.sid, class_code: x.code, owner: '', sid: x.sid, name: nm, aid: aid, task: x.i, game: GAME, goal: +x.t.goal,
-      unit: 'answers', answers: Math.min(x.n, +x.t.goal), right: Math.min(x.right, x.n, +x.t.goal) };
+    var s = { id: x.code + '_' + aid + '_' + x.i + '_' + x.sid, class_code: x.code, owner: '', sid: x.sid, name: nm, aid: aid, task: x.i, game: x.t.game === 'any' ? 'any' : GAME, goal: +x.t.goal,
+      unit: mins ? 'minutes' : 'answers', answers: mins ? Math.min(x.ans, 5000) : Math.min(x.n, +x.t.goal), right: mins ? Math.min(x.right, x.ans, 5000) : Math.min(x.right, x.n, +x.t.goal) };
     var q = load(snapKey(x.sid)) || {}; q[s.id] = s; save(snapKey(x.sid), q);
     if (LOCAL) window.__mtgAsgSnap = s;   // testing on this computer: see what would be sent
     fetchClass(x.code).then(function (c) { if (!c || !c.owner) return; s.owner = c.owner; q = load(snapKey(x.sid)) || {}; if (q[s.id]) { q[s.id].owner = c.owner; save(snapKey(x.sid), q); } sendSnap(s, x.sid); });
@@ -6685,10 +6699,11 @@ function voice({ pitch = 280, glide = 1, f1 = 700, f2 = 1200, f1b, f2b, dur = .1
   function show(x) {
     if (document.getElementById('mtg-asg-done')) return;
     var t = x.t, keys = t.settings && Array.isArray(t.settings.keys) ? t.settings.keys.slice(0, 6).join(', ') : skills(t).join(', ');
-    var what = (NAMES[GAME] || 'this game') + (keys ? ': ' + keys : ''), unit = t.unit === 'minutes' ? 'minutes' : t.unit === 'levels' ? 'levels' : 'answers';
+    var what = (x.t.game === 'any' ? 'any game' : (NAMES[GAME] || 'this game') + (keys ? ': ' + keys : '')), unit = t.unit === 'minutes' ? 'minutes' : t.unit === 'levels' ? 'levels' : 'answers';
     var el = document.createElement('div'); el.id = 'mtg-asg-done'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mtg-asg-h');
-    el.innerHTML = '<div class="card"><div class="big" aria-hidden="true">✅</div><h2 id="mtg-asg-h">Assignment complete!</h2>'
-      + '<p>You did ' + Math.min(x.n, 9999) + ' of ' + t.goal + ' ' + unit + ' in ' + what.replace(/[<>&]/g, '') + '. Your teacher can see it.</p>'
+    el.innerHTML = '<div class="card"><div class="big" aria-hidden="true">✅</div><h2 id="mtg-asg-h">You met the requirement!</h2>'
+      + '<p>You did ' + Math.min(x.n, 9999) + ' of ' + t.goal + ' ' + unit + ' in ' + what.replace(/[<>&]/g, '') + '. Your teacher can see it.'
+      + ' Anything you play from now on is extra: it doesn\'t change your assignment score.</p>'
       + '<div class="row"><a href="' + HOME + '">Back to home</a><button type="button">Keep practicing</button></div></div>';
     var close = function () { el.remove(); removeEventListener('keydown', keys2, true); };
     var keys2 = function (e) { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') { e.stopPropagation(); e.preventDefault(); } };
